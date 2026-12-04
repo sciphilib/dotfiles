@@ -11,7 +11,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SPECS = [('emacs-compat/compat', '31.1.0.0'), ('minad/vertico', '1.7'),
          ('minad/cape', '2.9'), ('minad/consult', '3.10'), ('oantolin/embark', '1.2'),
-         ('jrblevin/markdown-mode', 'v2.8')]
+         ('jrblevin/markdown-mode', 'v2.8'), ('dgutov/diff-hl', '1.10.0')]
 emacs = sys.argv[1] if len(sys.argv) > 1 else 'emacs'
 with tempfile.TemporaryDirectory(prefix='emacs-packages-') as tmp:
     tmp = pathlib.Path(tmp)

@@ -1,0 +1,133 @@
+;;; git-diff-config.el --- Local Git diff viewer and inline highlighting -*- lexical-binding: t; -*-
+(require 'diff-mode)
+(require 'subr-x)
+(require 'vc-git)
+
+;;; Repository-wide diff viewer
+
+(defvar-local my-git-diff-staged-only nil
+  "Whether this diff buffer shows only the Git index.")
+
+(defun my-git-diff--git (allow-differences &rest args)
+  "Run Git with ARGS and return its output.
+When ALLOW-DIFFERENCES is non-nil, accept exit status 1 with a patch."
+  (with-temp-buffer
+    ;; Literal non-ASCII paths let diff-mode open the corresponding files.
+    (let ((status (apply #'process-file "git" nil '(t t) nil
+                         "--no-pager" "-c" "core.quotePath=false" args)))
+      (goto-char (point-min))
+      (unless (or (eq status 0)
+                  (and allow-differences (eq status 1) (looking-at-p "diff --git ")))
+        (user-error "Git %s failed: %s" (car args) (string-trim (buffer-string))))
+      (buffer-string))))
+
+(defun my-git-diff--patch (&rest args)
+  "Return a Git patch using ARGS."
+  (apply #'my-git-diff--git (equal (car args) "--no-index") "diff"
+         "--no-color" "--no-ext-diff" "--no-textconv"
+         "--src-prefix=a/" "--dst-prefix=b/" args))
+
+(defun my-git-diff--base ()
+  "Return HEAD, or the empty tree before the first commit."
+  (if (eq (process-file "git" nil nil nil "rev-parse" "--verify" "--quiet" "HEAD") 0)
+      "HEAD"
+    (string-trim (my-git-diff--git nil "hash-object" "-t" "tree" null-device))))
+
+(defun my-git-diff--untracked-patch ()
+  "Return patches for untracked, non-ignored files without staging them."
+  (mapconcat
+   (lambda (path)
+     (if (or (file-symlink-p path) (file-regular-p path))
+         ;; In a no-index diff, a bare "-" can mean standard input.
+         (my-git-diff--patch "--no-index" "--" null-device
+                             (if (equal path "-") "./-" path))
+       ""))
+   (split-string (my-git-diff--git nil "ls-files" "--others" "--exclude-standard" "-z")
+                 "\0" t)
+   ""))
+
+(defun my-git-diff-refresh (&rest _)
+  "Refresh the current Git diff buffer from disk."
+  (let ((output (if my-git-diff-staged-only
+                    (my-git-diff--patch "--cached" "--")
+                  (concat (my-git-diff--patch (my-git-diff--base) "--")
+                          (my-git-diff--untracked-patch)))))
+    (let ((inhibit-read-only t)
+          (position (point)))
+      (erase-buffer)
+      (insert (if (string-empty-p output) "No changes.\n" output))
+      (goto-char (min position (point-max)))
+      (set-buffer-modified-p nil))))
+
+(defun my-git-diff (staged-only)
+  "Show saved changes against HEAD, including new untracked files.
+With a prefix argument STAGED-ONLY, show only staged changes.
+Ignored files and unsaved edits are not included."
+  (interactive "P")
+  (when (file-remote-p default-directory)
+    (user-error "This command works with local Git repositories only"))
+  (unless (executable-find "git")
+    (user-error "Git is not on PATH"))
+  (let* ((root (or (vc-git-root default-directory)
+                   (user-error "Not in a Git repository")))
+         (buffer (get-buffer-create
+                  (format "*Git diff%s: %s*" (if staged-only " (staged)" "")
+                          (abbreviate-file-name root)))))
+    (with-current-buffer buffer
+      (setq default-directory root)
+      (unless (derived-mode-p 'diff-mode)
+        (diff-mode))
+      (setq-local my-git-diff-staged-only staged-only
+                  revert-buffer-function #'my-git-diff-refresh)
+      (read-only-mode 1)
+      (my-git-diff-refresh))
+    (pop-to-buffer buffer)))
+
+(global-set-key (kbd "C-c d") #'my-git-diff)
+
+;;; Inline changes in visited Git files
+
+(defface my-git-diff-added-line
+  '((((background dark)) :background "#163021" :extend t)
+    (t :background "#dafbe1" :extend t))
+  "Background for an added line in a Git file.")
+
+(defface my-git-diff-changed-line
+  '((((background dark)) :background "#182c43" :extend t)
+    (t :background "#ddf4ff" :extend t))
+  "Background for a modified line in a Git file.")
+
+(defface my-git-diff-deletion-marker
+  '((t :inherit error :weight bold))
+  "Face for the inline marker where Git lines were deleted.")
+
+(defun my-git-diff-highlight-line (overlay type _shape)
+  "Use diff-hl's OVERLAY to display a change of TYPE in the text area."
+  (pcase type
+    ('delete
+     (overlay-put overlay 'before-string
+                  (propertize "− " 'face 'my-git-diff-deletion-marker)))
+    ((or 'insert 'change)
+     (move-overlay overlay (point) (line-beginning-position 2))
+     (overlay-put overlay 'face (if (eq type 'insert)
+                                    'my-git-diff-added-line
+                                  'my-git-diff-changed-line)))))
+
+(defun my-git-diff-enable-highlight ()
+  "Enable inline highlighting in a local, Git-tracked file."
+  (when (and buffer-file-name
+             (not (file-remote-p buffer-file-name))
+             (not (derived-mode-p 'image-mode))
+             (eq (vc-backend buffer-file-name) 'Git))
+    (diff-hl-mode 1)))
+
+;; Packages are installed explicitly by scripts/install-packages.py.
+(when (require 'diff-hl-flydiff nil t)
+  (setq diff-hl-highlight-function #'my-git-diff-highlight-line)
+  (keymap-set diff-hl-mode-map "M-p" #'diff-hl-previous-hunk)
+  (keymap-set diff-hl-mode-map "M-n" #'diff-hl-next-hunk)
+  (diff-hl-flydiff-mode 1)
+  (add-hook 'find-file-hook #'my-git-diff-enable-highlight 90))
+
+(provide 'git-diff-config)
+;;; git-diff-config.el ends here

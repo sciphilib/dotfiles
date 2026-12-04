@@ -133,11 +133,44 @@
    ;; Custom
    `(custom-state ((t (:foreground ,gruber-darker-green))))
 
-   ;; Diff
-   `(diff-removed ((t ,(list :foreground gruber-darker-red+1
-                             :background 'unspecified))))
-   `(diff-added ((t ,(list :foreground gruber-darker-green
-                           :background 'unspecified))))
+   ;; Diff: quiet metadata, blue hunk headers, green/red changes.
+   ;; Diff mode fontifies the hunk coordinates and function name separately.
+   '(diff-header
+     ((((class color) (min-colors 256))
+       (:foreground "#9ba8b6" :background "#1d232b" :extend t))
+      (t (:foreground "cyan"))))
+   '(diff-file-header ((t (:inherit diff-header :foreground "#e6edf3" :weight bold :extend t))))
+   '(diff-index ((t (:inherit diff-header :extend t))))
+   '(diff-hunk-header
+     ((((class color) (min-colors 256))
+       (:foreground "#79c0ff" :background "#142335" :extend t))
+      (t (:foreground "cyan"))))
+   '(diff-function ((t (:inherit diff-hunk-header :foreground "#a7bfd6" :extend t))))
+   '(diff-added
+     ((((class color) (min-colors 256))
+       (:foreground "#aff5b4" :background "#12261e" :extend t))
+      (t (:foreground "green"))))
+   '(diff-removed
+     ((((class color) (min-colors 256))
+       (:foreground "#ffdcd7" :background "#2d1b20" :extend t))
+      (t (:foreground "red"))))
+   '(diff-indicator-added ((t (:inherit diff-added :weight bold))))
+   '(diff-indicator-removed ((t (:inherit diff-removed :weight bold))))
+   '(diff-refine-added
+     ((((class color) (min-colors 256)) (:background "#1e3d2a"))
+      (t (:weight bold))))
+   '(diff-refine-removed
+     ((((class color) (min-colors 256)) (:background "#4c272d"))
+      (t (:weight bold))))
+
+   ;; Inline Git diff: leave syntax foreground colors alone.
+   '(my-git-diff-added-line
+     ((((class color) (min-colors 256)) (:background "#12261e" :extend t))
+      (t (:underline t))))
+   '(my-git-diff-changed-line
+     ((((class color) (min-colors 256)) (:background "#142335" :extend t))
+      (t (:underline t))))
+   '(my-git-diff-deletion-marker ((t (:foreground "#ff7b72" :weight bold))))
 
    ;; Dired
    `(dired-directory ((t (:foreground ,gruber-darker-niagara :weight bold))))
