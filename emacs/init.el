@@ -11,6 +11,7 @@
 ;; Minibuffer, projects, and development tools.
 (require 'vertico-config)
 (require 'project-config)
+(require 'devbox-config)
 (require 'dev-config)
 (require 'git-diff-config)
 (require 'completion-config)

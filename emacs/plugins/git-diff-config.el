@@ -59,14 +59,55 @@ When ALLOW-DIFFERENCES is non-nil, accept exit status 1 with a patch."
       (goto-char (min position (point-max)))
       (set-buffer-modified-p nil))))
 
+(defconst my-git-diff--remote-script
+  "set -eu
+patch() { git --no-pager -c core.quotePath=false diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ \"$@\"; }
+if [ \"$1\" = staged ]; then patch --cached --; exit; fi
+base=$(git rev-parse --verify --quiet HEAD || git hash-object -t tree /dev/null)
+patch \"$base\" --
+git ls-files --others --exclude-standard -z | while IFS= read -r -d '' path; do
+  if [[ -f $path || -L $path ]]; then
+    patch --no-index -- /dev/null \"./$path\" || [[ $? = 1 ]]
+  fi
+done"
+  "Run on the remote host, including all per-file operations.")
+
+(defun my-git-diff-remote-refresh (&rest _)
+  "Fetch the patch asynchronously from the remote working directory."
+  (when (get-buffer-process (current-buffer))
+    (user-error "Diff is already running"))
+  (let ((inhibit-read-only t)) (erase-buffer))
+  (setq mode-line-process ": fetching")
+  (force-mode-line-update)
+  (make-process
+   :name "remote-git-diff" :buffer (current-buffer) :file-handler t
+   :connection-type 'pipe :noquery t
+   :command (list "bash" "-o" "pipefail" "-c" my-git-diff--remote-script
+                  "git-diff" (if my-git-diff-staged-only "staged" "all"))
+   :filter (lambda (process text)
+             (when (buffer-live-p (process-buffer process))
+               (with-current-buffer (process-buffer process)
+                 (let ((inhibit-read-only t))
+                   (save-excursion (goto-char (point-max)) (insert text))))))
+   :sentinel (lambda (process event)
+               (when (and (memq (process-status process) '(exit signal))
+                          (buffer-live-p (process-buffer process)))
+                 (with-current-buffer (process-buffer process)
+                   (let ((inhibit-read-only t))
+                     (if (zerop (process-exit-status process))
+                         (when (= (buffer-size) 0) (insert "No changes.\n"))
+                       (goto-char (point-max)) (insert "\nGit diff: " event))
+                     (setq mode-line-process nil)
+                     (set-buffer-modified-p nil)
+                     (force-mode-line-update))))))
+  nil)
+
 (defun my-git-diff (staged-only)
   "Show saved changes against HEAD, including new untracked files.
 With a prefix argument STAGED-ONLY, show only staged changes.
 Ignored files and unsaved edits are not included."
   (interactive "P")
-  (when (file-remote-p default-directory)
-    (user-error "This command works with local Git repositories only"))
-  (unless (executable-find "git")
+  (unless (or (file-remote-p default-directory) (executable-find "git"))
     (user-error "Git is not on PATH"))
   (let* ((root (or (vc-git-root default-directory)
                    (user-error "Not in a Git repository")))
@@ -78,9 +119,11 @@ Ignored files and unsaved edits are not included."
       (unless (derived-mode-p 'diff-mode)
         (diff-mode))
       (setq-local my-git-diff-staged-only staged-only
-                  revert-buffer-function #'my-git-diff-refresh)
+                  revert-buffer-function (if (file-remote-p root)
+                                             #'my-git-diff-remote-refresh
+                                           #'my-git-diff-refresh))
       (read-only-mode 1)
-      (my-git-diff-refresh))
+      (funcall revert-buffer-function))
     (pop-to-buffer buffer)))
 
 (global-set-key (kbd "C-c d") #'my-git-diff)

@@ -40,7 +40,7 @@ LSP servers start manually (`C-c e s`). Use `M-x keys` for the shortcut list.
 `.textile` files open in a local major mode for Redmine Textile.
 Use `C-c C-p` to toggle the preview (requires Pandoc and Emacs with libxml2).
 
-## Local Git diff
+## Git diff
 
 - Open files tracked by Git show changes against `HEAD`, including unsaved edits:
   green background for additions, blue for edits, and a red `−` where lines were deleted.
@@ -52,3 +52,14 @@ Use `C-c C-p` to toggle the preview (requires Pandoc and Emacs with libxml2).
 
 Untracked files are not highlighted. The separate diff buffer uses GitHub Dark
 colors and does not include unsaved edits.
+
+## SSH projects (TRAMP)
+
+`M-x devbox-open` prompts for an SSH host or alias, optional user and project
+path. After the directory opens, Emacs remembers the destination in local
+`custom.el` (ignored by Git). Run `C-u M-x devbox-open` to replace it.
+Configure ports and keys in `~/.ssh/config`; this command does not store passwords.
+
+`C-c d` and `C-u C-c d` also work in SSH project buffers. Git and Bash run on
+the remote host and stream the patch asynchronously. Press `g` to refresh.
+Inline highlighting remains local-only.

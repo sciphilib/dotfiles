@@ -6,3 +6,6 @@ logs/
 history
 projects.eld
 custom.el
+
+# Local TRAMP connection history
+/tramp
