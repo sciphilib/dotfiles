@@ -62,4 +62,6 @@ Configure ports and keys in `~/.ssh/config`; this command does not store passwor
 
 `C-c d` and `C-u C-c d` also work in SSH project buffers. Git and Bash run on
 the remote host and stream the patch asynchronously. Press `g` to refresh.
-Inline highlighting remains local-only.
+Saved changes in tracked SSH files are also highlighted; live highlighting
+as you type is local-only. In the repository diff, press `RET` on a changed
+line of a `.patch` or `.diff` to open the patch file itself at that line.

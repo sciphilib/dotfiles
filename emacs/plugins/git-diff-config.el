@@ -102,6 +102,30 @@ done"
                      (force-mode-line-update))))))
   nil)
 
+(defun my-git-diff-visit (prefix)
+  "Visit a patch file as data when it occurs inside a repository diff."
+  (interactive "P")
+  (let ((location
+         (unless prefix
+           (save-excursion
+             (beginning-of-line)
+             (let ((end (point)) (case-fold-search nil))
+               (when (re-search-backward "^diff --git " nil t)
+                 (when (re-search-forward "^\\+\\+\\+ b/\\([^\n]+\\.\\(?:patch\\|diff\\)\\)\t?$" end t)
+                   (let ((path (match-string-no-properties 1)) (line 1))
+                     (goto-char end)
+                     (when (re-search-backward "^@@ -[0-9,]+ +\\+\\([0-9]+\\)" (save-excursion (re-search-backward "^diff --git ") (point)) t)
+                       (setq line (string-to-number (match-string 1)))
+                       (forward-line 1)
+                       (while (< (point) end)
+                         (when (memq (char-after) '(?+ ?\s)) (setq line (1+ line)))
+                         (forward-line 1)))
+                     (cons path line)))))))))
+    (if (not location) (diff-goto-source prefix)
+      (find-file (expand-file-name (car location) default-directory))
+      (goto-char (point-min))
+      (forward-line (max 0 (1- (cdr location)))))))
+
 (defun my-git-diff (staged-only)
   "Show saved changes against HEAD, including new untracked files.
 With a prefix argument STAGED-ONLY, show only staged changes.
@@ -118,6 +142,8 @@ Ignored files and unsaved edits are not included."
       (setq default-directory root)
       (unless (derived-mode-p 'diff-mode)
         (diff-mode))
+      (use-local-map (copy-keymap (current-local-map)))
+      (local-set-key (kbd "RET") #'my-git-diff-visit)
       (setq-local my-git-diff-staged-only staged-only
                   revert-buffer-function (if (file-remote-p root)
                                              #'my-git-diff-remote-refresh
@@ -157,9 +183,8 @@ Ignored files and unsaved edits are not included."
                                   'my-git-diff-changed-line)))))
 
 (defun my-git-diff-enable-highlight ()
-  "Enable inline highlighting in a local, Git-tracked file."
+  "Enable inline highlighting in a Git-tracked file."
   (when (and buffer-file-name
-             (not (file-remote-p buffer-file-name))
              (not (derived-mode-p 'image-mode))
              (eq (vc-backend buffer-file-name) 'Git))
     (diff-hl-mode 1)))
